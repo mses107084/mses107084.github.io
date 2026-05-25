@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>o711 裝飲料模擬器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+        h2 { color: #333; text-align: center; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        button:hover { background-color: #45a049; }
+        .stats {
+            margin-top: 20px;
+            padding: 10px;
+            background: #e7f3fe;
+            border-left: 6px solid #2196F3;
+        }
+        /* 杯子視覺化 */
+        #cup-visual {
+            margin: 30px auto;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border-bottom: 4px solid #333;
+        }
+        .cup-part {
+            border-left: 4px solid #333;
+            border-right: 4px solid #333;
+            position: relative;
+            overflow: hidden;
+            background-color: rgba(255, 255, 255, 0.5);
+            transition: height 0.3s;
+        }
+        .water {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background-color: #2196F3;
+            transition: height 0.5s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>裝飲料模擬器 (o711)</h2>
+    <p style="font-size: 0.9em; color: #666;">
+        杯子由兩個長方體組成。請輸入尺寸以開始。
+    </p>
+
+    <div id="setup-section">
+        <div class="input-group">
+            <label>下層寬 w1 (cm) & 高 h1 (cm):</label>
+            <div style="display: flex; gap: 5px;">
+                <input type="number" id="w1" value="10" placeholder="w1">
+                <input type="number" id="h1" value="10" placeholder="h1">
+            </div>
+        </div>
+        <div class="input-group">
+            <label>上層寬 w2 (cm) & 高 h2 (cm):</label>
+            <div style="display: flex; gap: 5px;">
+                <input type="number" id="w2" value="5" placeholder="w2">
+                <input type="number" id="h2" value="10" placeholder="h2">
+            </div>
+        </div>
+        <button onclick="initCup()">設定杯子尺寸</button>
+    </div>
+
+    <div id="pour-section" style="display:none;">
+        <div class="input-group">
+            <label>倒入飲料容量 v (cm³):</label>
+            <input type="number" id="pour-v" placeholder="輸入容量">
+        </div>
+        <button onclick="pourDrink()">倒飲料！</button>
+        <button onclick="resetApp()" style="background-color: #f44336;">重設</button>
+    </div>
+
+    <div class="stats" id="stats-display" style="display:none;">
+        <div>當前總高度: <span id="curr-h">0</span> cm</div>
+        <div style="font-weight: bold; color: #d32f2f;">單次最高上升量: <span id="max-diff">0</span> cm</div>
+    </div>
+
+    <div id="cup-visual">
+        <div id="upper-part" class="cup-part"><div id="upper-water" class="water"></div></div>
+        <div id="lower-part" class="cup-part"><div id="lower-water" class="water"></div></div>
+    </div>
+</div>
+
+<script>
+    let config = { w1:0, w2:0, h1:0, h2:0, v1_max:0, v_total:0 };
+    let currentV = 0;
+    let currentH = 0;
+    let maxDiff = 0;
+
+    function initCup() {
+        config.w1 = parseFloat(document.getElementById('w1').value);
+        config.h1 = parseFloat(document.getElementById('h1').value);
+        config.w2 = parseFloat(document.getElementById('w2').value);
+        config.h2 = parseFloat(document.getElementById('h2').value);
+
+        if(!config.w1 || !config.h1 || !config.w2 || !config.h2) return alert("請填寫所有尺寸");
+
+        config.v1_max = config.w1 * config.w1 * config.h1;
+        config.v_total = config.v1_max + (config.w2 * config.w2 * config.h2);
+
+        // 更新視覺化 (放大 10 倍顯示)
+        const scale = 10;
+        const up = document.getElementById('upper-part');
+        const lo = document.getElementById('lower-part');
+
+        up.style.width = (config.w2 * scale) + "px";
+        up.style.height = (config.h2 * scale) + "px";
+        lo.style.width = (config.w1 * scale) + "px";
+        lo.style.height = (config.h1 * scale) + "px";
+
+        document.getElementById('setup-section').style.display = 'none';
+        document.getElementById('pour-section').style.display = 'block';
+        document.getElementById('stats-display').style.display = 'block';
+        resetValues();
+    }
+
+    function calculateH(v) {
+        if (v <= config.v1_max) {
+            return v / (config.w1 * config.w1);
+        } else {
+            let extraV = v - config.v1_max;
+            return config.h1 + (extraV / (config.w2 * config.w2));
+        }
+    }
+
+    function pourDrink() {
+        let v_add = parseFloat(document.getElementById('pour-v').value);
+        if (isNaN(v_add) || v_add <= 0) return;
+
+        let oldH = currentH;
+        currentV = Math.min(currentV + v_add, config.v_total);
+        currentH = calculateH(currentV);
+
+        let diff = currentH - oldH;
+        if (diff > maxDiff) maxDiff = diff;
+
+        updateUI();
+        document.getElementById('pour-v').value = '';
+    }
+
+    function updateUI() {
+        document.getElementById('curr-h').innerText = currentH.toFixed(2);
+        document.getElementById('max-diff').innerText = maxDiff.toFixed(2);
+
+        // 水位動畫
+        let lowerWaterH = 0;
+        let upperWaterH = 0;
+
+        if (currentV <= config.v1_max) {
+            lowerWaterH = (currentV / config.v1_max) * 100;
+        } else {
+            lowerWaterH = 100;
+            let upperV = currentV - config.v1_max;
+            let upperMax = config.v_total - config.v1_max;
+            upperWaterH = (upperV / upperMax) * 100;
+        }
+
+        document.getElementById('lower-water').style.height = lowerWaterH + "%";
+        document.getElementById('upper-water').style.height = upperWaterH + "%";
+    }
+
+    function resetValues() {
+        currentV = 0;
+        currentH = 0;
+        maxDiff = 0;
+        updateUI();
+    }
+
+    function resetApp() {
+        document.getElementById('setup-section').style.display = 'block';
+        document.getElementById('pour-section').style.display = 'none';
+        document.getElementById('stats-display').style.display = 'none';
+        resetValues();
+    }
+</script>
+
+</body>
+</html>
