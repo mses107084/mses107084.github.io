@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>APCS 裝飲料 - 水位視覺化</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; background-color: #f0f4f8; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); max-width: 600px; width: 100%; }
+        .input-group { margin-bottom: 10px; }
+        label { display: inline-block; width: 120px; }
+        input { padding: 5px; width: 60px; }
+        button { padding: 10px 20px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px; }
+        button:hover { background-color: #0056b3; }
+        #visualization { margin-top: 30px; position: relative; border-bottom: 4px solid #333; }
+        .cup-part { position: absolute; border: 2px solid #333; border-bottom: none; box-sizing: border-box; }
+        #water { position: absolute; background-color: rgba(0, 150, 255, 0.6); bottom: 0; width: 100%; transition: height 0.5s ease-out; }
+        #result { margin-top: 20px; font-weight: bold; color: #d9534f; }
+        .log { margin-top: 10px; font-size: 0.9em; color: #666; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>裝飲料水位上升計算 [1]</h2>
+    <div class="input-group">
+        <label>底層寬度 (w1):</label> <input type="number" id="w1" value="10"> cm
+        <label>底層高度 (h1):</label> <input type="number" id="h1" value="10"> cm
+    </div>
+    <div class="input-group">
+        <label>頂層寬度 (w2):</label> <input type="number" id="w2" value="5"> cm
+        <label>頂層高度 (h2):</label> <input type="number" id="h2" value="10"> cm
+    </div>
+    <div class="input-group">
+        <label>各次倒入容量:</label> <input type="text" id="volumes" value="200, 300, 500" style="width: 200px;"> 
+        <small>(以逗號隔開)</small>
+    </div>
+    <button onclick="simulate()">開始模擬</button>
+
+    <div id="result"></div>
+    <div id="log" class="log"></div>
+
+    <div id="visualization-container" style="height: 300px; display: flex; justify-content: center; align-items: flex-end;">
+        <div id="visualization">
+            <div id="water"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+function simulate() {
+    const w1 = parseFloat(document.getElementById('w1').value);
+    const h1 = parseFloat(document.getElementById('h1').value);
+    const w2 = parseFloat(document.getElementById('w2').value);
+    const h2 = parseFloat(document.getElementById('h2').value);
+    const v_list = document.getElementById('volumes').value.split(',').map(v => parseFloat(v.trim()));
+
+    const area1 = w1 * w1;
+    const area2 = w2 * w2;
+    const cap1 = area1 * h1;
+    const total_cap = cap1 + (area2 * h2);
+
+    // 繪製杯子外框 (比例尺: 1cm = 10px)
+    const scale = 10;
+    const vis = document.getElementById('visualization');
+    const water = document.getElementById('water');
+    
+    vis.style.width = (Math.max(w1, w2) * scale) + 'px';
+    vis.style.height = ((h1 + h2) * scale) + 'px';
+    
+    // 清除舊杯子形狀
+    const oldParts = vis.querySelectorAll('.cup-part');
+    oldParts.forEach(p => p.remove());
+
+    // 下層
+    const bottomPart = document.createElement('div');
+    bottomPart.className = 'cup-part';
+    bottomPart.style.width = (w1 * scale) + 'px';
+    bottomPart.style.height = (h1 * scale) + 'px';
+    bottomPart.style.bottom = '0';
+    bottomPart.style.left = ((Math.max(w1, w2) - w1) / 2 * scale) + 'px';
+    vis.appendChild(bottomPart);
+
+    // 上層
+    const topPart = document.createElement('div');
+    topPart.className = 'cup-part';
+    topPart.style.width = (w2 * scale) + 'px';
+    topPart.style.height = (h2 * scale) + 'px';
+    topPart.style.bottom = (h1 * scale) + 'px';
+    topPart.style.left = ((Math.max(w1, w2) - w2) / 2 * scale) + 'px';
+    vis.appendChild(topPart);
+
+    // 計算邏輯 [1]
+    let currentVol = 0;
+    let currentHeight = 0;
+    let maxHeightDiff = 0;
+    let logHtml = "";
+
+    v_list.forEach((v, index) => {
+        let prevHeight = currentHeight;
+        currentVol += v;
+        if (currentVol > total_cap) currentVol = total_cap; // 滿了不再上升 [1]
+
+        // 計算新高度
+        if (currentVol <= cap1) {
+            currentHeight = currentVol / area1;
+        } else {
+            currentHeight = h1 + (currentVol - cap1) / area2;
+        }
+
+        let diff = currentHeight - prevHeight;
+        if (diff > maxHeightDiff) maxHeightDiff = diff;
+        
+        logHtml += `第 ${index + 1} 次倒入 ${v} cm³，水位上升 ${diff.toFixed(1)} cm<br>`;
+    });
+
+    // 動態顯示最後水位
+    water.style.height = (currentHeight * scale) + 'px';
+    // 視覺化調整：水面寬度隨高度變化
+    if (currentHeight <= h1) {
+        water.style.width = (w1 * scale) + 'px';
+        water.style.left = ((Math.max(w1, w2) - w1) / 2 * scale) + 'px';
+    } else {
+        // 這邊為了簡化視覺化，水面寬度統一由寬度較大部分決定，或分層處理
+        // 實際上水會填滿兩層，這裡用一個簡單的層次感代表
+        water.style.width = '100%';
+        water.style.left = '0';
+    }
+
+    document.getElementById('result').innerText = `最大水位上升量： ${maxHeightDiff} cm`;
+    document.getElementById('log').innerHTML = logHtml;
+}
+</script>
+
+</body>
+</html>
